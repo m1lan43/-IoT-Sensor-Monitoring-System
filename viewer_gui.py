@@ -1,4 +1,3 @@
-
 import socket
 import json
 import tkinter as tk
@@ -15,11 +14,12 @@ class SensorViewer:
     def __init__(self, root):
         self.root = root
         self.root.title("Sensor Monitoring")
-        self.root.geometry("420x380")
+        self.root.geometry("420x550")
 
         self.client = None
         self.reader = None
         self.running = False
+        self.update_job = None
 
         tk.Label(
             root,
@@ -37,24 +37,11 @@ class SensorViewer:
 
         self.sensor_label = tk.Label(
             root,
-            text="Sensor: --",
-            font=("Arial", 14)
+            text="No sensor data yet",
+            font=("Arial", 14),
+            justify="left"
         )
         self.sensor_label.pack(pady=10)
-
-        self.temperature_label = tk.Label(
-            root,
-            text="Temperature: -- °C",
-            font=("Arial", 16)
-        )
-        self.temperature_label.pack(pady=10)
-
-        self.humidity_label = tk.Label(
-            root,
-            text="Humidity: -- %",
-            font=("Arial", 16)
-        )
-        self.humidity_label.pack(pady=10)
 
         self.start_button = tk.Button(
             root,
@@ -78,6 +65,8 @@ class SensorViewer:
             self.client = socket.socket(
                 socket.AF_INET, socket.SOCK_STREAM
             )
+
+            self.client.settimeout(5)
             self.client.connect((HOST, PORT))
             self.reader = self.client.makefile("rb")
 
@@ -103,6 +92,8 @@ class SensorViewer:
             messagebox.showerror("Connection Error", str(e))
 
     def update_readings(self):
+        self.update_job = None
+
         if not self.running:
             return
 
@@ -117,34 +108,29 @@ class SensorViewer:
             print("Viewer received:", response)
 
             if response.get("type") == "READINGS":
-                # Corrected: server sends readings under "data"
                 readings = response.get("data", {})
 
                 if readings:
-                    sensor_id = list(readings.keys())[0]
-                    data = readings[sensor_id]
+                    text = ""
 
-                    self.sensor_label.config(
-                        text=f"Sensor: {sensor_id}"
-                    )
+                    # Display all sensor readings
+                    for sensor_id, data in sorted(readings.items()):
+                        text += (
+                            f"Sensor: {sensor_id}\n"
+                            f"Temperature: {data['temperature']} °C\n"
+                            f"Humidity: {data['humidity']} %\n\n"
+                        )
 
-                    self.temperature_label.config(
-                        text=f"Temperature: {data['temperature']} °C"
-                    )
+                    self.sensor_label.config(text=text)
 
-                    self.humidity_label.config(
-                        text=f"Humidity: {data['humidity']} %"
-                    )
                 else:
-                    self.sensor_label.config(text="Sensor: No data yet")
-                    self.temperature_label.config(
-                        text="Temperature: -- °C"
-                    )
-                    self.humidity_label.config(
-                        text="Humidity: -- %"
+                    self.sensor_label.config(
+                        text="No sensor data yet"
                     )
 
-            self.root.after(3000, self.update_readings)
+            self.update_job = self.root.after(
+                3000, self.update_readings
+            )
 
         except Exception as e:
             self.stop_monitoring()
@@ -169,13 +155,19 @@ class SensorViewer:
     def stop_monitoring(self):
         self.running = False
 
+        if self.update_job is not None:
+            self.root.after_cancel(self.update_job)
+            self.update_job = None
+
         if self.client:
             try:
                 self.client.sendall(
                     encode_message({"type": "DISCONNECT"})
                 )
+
                 if self.reader:
                     self.reader.readline()
+
             except (OSError, ValueError):
                 pass
 
@@ -184,6 +176,7 @@ class SensorViewer:
         self.status.config(text="Disconnected", fg="red")
         self.start_button.config(state=tk.NORMAL)
         self.stop_button.config(state=tk.DISABLED)
+        self.sensor_label.config(text="Monitoring stopped")
 
     def on_close(self):
         self.stop_monitoring()
