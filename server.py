@@ -1,50 +1,58 @@
+import socket #lets program communicate over network using tcp
+import threading # lets the server handle several clients at once
 
-import socket
-import threading
-
-from messages import (
-    parse_message,
-    encode_message,
-    make_ok,
-    make_error,
+from messages import ( #imported from the messages class which is done by data lead
+    parse_message, #turns a message recieved from client into data that the server can use by turning the bytes recieved from socket into a python dictionary
+    encode_message, #converts the response into bytes the socket can transmit.
+    make_ok, #creating different response messages
+    make_error, 
     make_readings,
-    ProtocolError,
-    SensorStore
+    ProtocolError, #used when a message is invalid
+    SensorStore # holds the latest readings
 )
 
-HOST = "127.0.0.1"
-PORT = 6000
+HOST = "127.0.0.1" #the network address that the server listens on. clients use this address to find the server
+PORT = 6000 #is the communication channel number clients connect to.
 
 # Shared storage for all sensor readings
-store = SensorStore()
+store = SensorStore() #creates one shared place for all sensor readings. every. client handler uses this same store
+
+#this entire first section prepares the serve , it hasnt connected to any clients yet
 
 
-def handle_client(client, address):
+
+
+
+
+                           #where client came from 
+
+def handle_client(client, address): #handling one client  , runs for one connected line in its own thread
     print("Client connected:", address)
 
-    role = None
-    sensor_id = None
+    role = None 
+    sensor_id = None 
 
     try:
-        with client:
-            with client.makefile("rb") as reader:
+        with client: #ensures the connection gets closed when the handler finishes
+            with client.makefile("rb") as reader: #gives the server a way to read incoming bytes from that connection, one line at a time.
+                # wraps the socket in a file-like object called reader.
 
                 while True:
-                    line = reader.readline()
+                    line = reader.readline() # waits for the client's next message 
 
-                    # Client closed the connection
+                    # Client closed the connection , (readline() returns empty value)
                     if not line:
                         break
 
                     try:
-                        message = parse_message(line)
-                        msg_type = message["type"]
+                        message = parse_message(line) #converts the bytes the server just read into a python dictionary
+                        msg_type = message["type"] # gets the message’s type, such as "SENSOR_LOGIN" or "SENSOR_DATA". The server uses it to decide what to do next.
 
                         print("Received:", message)
 
                         # Sensor login
-                        if msg_type == "SENSOR_LOGIN":
-                            if role is not None:
+                        if msg_type == "SENSOR_LOGIN": # runs when the message's type is sensor_login
+                            if role is not None: #if the connection already has a role, the server rejects another login on the same connection
                                 response = make_error("Already logged in")
                             else:
                                 role = "sensor"
@@ -97,6 +105,8 @@ def handle_client(client, address):
                             response = make_ok("Disconnected")
                             client.sendall(encode_message(response))
                             break
+                        else:
+                            response = make_error("Unknown message type")
 
                         # Send response to client
                         client.sendall(encode_message(response))
