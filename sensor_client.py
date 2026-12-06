@@ -32,32 +32,36 @@ try:
         if response["type"] != "OK":
             raise RuntimeError("Sensor login failed")
 
-        for i in range(5):
-            temperature = round(random.uniform(20, 35), 2)
-            humidity = round(random.uniform(30, 70), 2)
+        try:
+            while True:
+                temperature = round(random.uniform(20, 35), 2)
+                humidity = round(random.uniform(30, 70), 2)
 
-            data = {
-                "type": "SENSOR_DATA",
-                "sensor_id": sensor_id,
-                "temperature": temperature,
-                "humidity": humidity
-            }
+                data = {
+                    "type": "SENSOR_DATA",
+                    "sensor_id": sensor_id,
+                    "temperature": temperature,
+                    "humidity": humidity
+                }
 
-            client.sendall(encode_message(data))
+                client.sendall(encode_message(data))
+
+                response = json.loads(reader.readline().decode("utf-8"))
+
+                print("Reading sent:", data)
+                print("Server response:", response)
+
+                time.sleep(2)
+
+        except KeyboardInterrupt:
+            print("\nStopping sensor...")
+
+            client.sendall(encode_message({
+                "type": "DISCONNECT"
+            }))
 
             response = json.loads(reader.readline().decode("utf-8"))
-
-            print("Reading sent:", data)
-            print("Server response:", response)
-
-            time.sleep(2)
-
-        client.sendall(encode_message({
-            "type": "DISCONNECT"
-        }))
-
-        response = json.loads(reader.readline().decode("utf-8"))
-        print("Disconnect response:", response)
+            print("Disconnect response:", response)
 
 except (OSError, RuntimeError, ValueError) as e:
     print("Error:", e)
@@ -65,3 +69,4 @@ except (OSError, RuntimeError, ValueError) as e:
 finally:
     client.close()
     print("Connection closed")
+
