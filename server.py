@@ -49,6 +49,8 @@ def handle_client(client, address):
                             else:
                                 role = "sensor"
                                 sensor_id = message["sensor_id"]
+                                
+                                print(f"Sensor {sensor_id} logged in")
                                 response = make_ok("Sensor logged in")
 
                         # Viewer login
